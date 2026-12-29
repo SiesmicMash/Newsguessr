@@ -32,7 +32,7 @@ KEEP = {"tiktok", "instagram", "facebook", "youtube", "google", "apple", "amazon
 TIMEZONE = re.compile(r"\b(?:BST|GMT|UTC|EST|EDT|PST|PDT|AEST|AEDT|NZST|CET|IST)\b")
 CURRENCY = re.compile(r"[£€¥$]")
 
-SUFFIX = r"(?:['']s|s['']?)?"
+SUFFIX = r"(?:['’]s|s['’]?)?"
 
 # Capatalized words stuck to a hidden term are probably part of the same name, e.g. "United Healthcare Fund" -> "### Healthcare Fund"
 NOT_NAME_WORDS = {"I", "The", "A", "An", "In", "On", "At", "And", "But", "Or", "Monday",
@@ -52,7 +52,7 @@ def absorb_name_tails(text: str) -> str:
 
 def strip_urls(text: str) -> str:
     """Remove URLs from the text."""
-    return URL.sub("", text)
+    return re.sub(r"[ \t]{2,}", " ", URL.sub("", text))
 
 def find_terms(text: str) -> list[str]:
     doc = nlp(text)
@@ -63,7 +63,7 @@ def find_terms(text: str) -> list[str]:
             continue
         term = ent.text.strip()
         term = re.sub(r"^(?:the|The)\s+", "", term) # "the UK" -> "UK"
-        term = re.sub(r"['']s$", "", term)
+        term = re.sub(r"['’]s$", "", term)
 
         if len(term) < 2 or term.lower() in seen or term.lower() in KEEP:
             continue
@@ -85,12 +85,13 @@ def redact_text(text: str) -> tuple[str, list[str]]:
     text = BOILERPLATE.sub("", strip_urls(text))
     terms = find_terms(text)
 
-    #longest first so in "United States" -> United is replaced before States
-    for term in terms:
+    #Longest first so in "United States" -> United is replaced before States
+    for term in sorted(terms, key=len, reverse=True):
         pattern = re.compile(rf"(?<!\w){re.escape(term)}{SUFFIX}(?!\w)")
         text = pattern.sub(PLACEHOLDER, text)
+    text = absorb_name_tails(text)
     text = TIMEZONE.sub(PLACEHOLDER, text)
-    text = CURRENCY.sub(PLACEHOLDER, text)
+    text = CURRENCY.sub("", text)
     text = re.sub(rf"{re.escape(PLACEHOLDER)}(?:[ \t])+{re.escape(PLACEHOLDER)}+", PLACEHOLDER, text)
     return text, terms
 
